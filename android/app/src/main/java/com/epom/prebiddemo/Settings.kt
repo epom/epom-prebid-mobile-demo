@@ -22,6 +22,11 @@ class Settings(private val context: Context) {
         get() = get("account_id", R.string.prebid_account_id)
         set(v) = put("account_id", v)
 
+    /** Where the fills are reported. Empty leaves reporting off. */
+    var reporterAddress: String
+        get() = get("reporter_address", R.string.fill_reporter_address)
+        set(v) = put("reporter_address", v)
+
     var configIdMrec: String
         get() = get("config_mrec", R.string.config_id_mrec)
         set(v) = put("config_mrec", v)

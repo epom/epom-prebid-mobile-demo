@@ -64,6 +64,9 @@ class AdActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.subtitle).text = format.subtitle
         title = format.title
 
+        FillReporter.onReport = { slot, source -> report("fill reported: $source ($slot)") }
+        FillReporter.start(this, settings.reporterAddress)
+
         MobileAds.initialize(this)
 
         // Two paths, and both are needed. An ad unit created before initializeSdk finishes sends its
@@ -130,13 +133,15 @@ class AdActivity : AppCompatActivity() {
         report("asking prebid…")
         adUnit.fetchDemand(request) { result ->
             report("prebid: $result")
+            FillReporter.watch(adView, format.configId(settings), request)
             adView.loadAd(request)
         }
     }
 
     /** Prebid bids and draws it itself. No Google ad unit, no line item, so it fills on a fresh setup. */
     private fun loadThroughPrebid(width: Int, height: Int) {
-        val banner = PrebidBannerView(this, format.configId(settings), PrebidAdSize(width, height))
+        val slot = format.configId(settings)
+        val banner = PrebidBannerView(this, slot, FillReporter.banner(slot, PrebidAdSize(width, height)))
         banner.setAutoRefreshDelay(resources.getInteger(R.integer.refresh_seconds))
         banner.setBannerListener(object : BannerViewListener {
             override fun onAdLoaded(view: PrebidBannerView?) = report("prebid rendered: ${width}x$height")
@@ -156,7 +161,8 @@ class AdActivity : AppCompatActivity() {
      * for VAST instead of HTML — the ad server answers imp.video and the SDK plays it.
      */
     private fun loadVideo() {
-        val banner = PrebidBannerView(this, settings.configIdVideo, PrebidAdSize(640, 480))
+        val slot = settings.configIdVideo
+        val banner = PrebidBannerView(this, slot, FillReporter.banner(slot, PrebidAdSize(640, 480)))
         // This is what switches the slot to VAST — there is no separate setAdFormat. Naming the
         // placement type is the switch.
         banner.videoPlacementType = VideoPlacementType.IN_BANNER
@@ -214,12 +220,12 @@ class AdActivity : AppCompatActivity() {
             }
             val ad = PrebidNativeAd.create(cacheId)
             if (ad == null) report("native: nothing in the cache for $cacheId")
-            else runOnUiThread { draw(ad) }
+            else runOnUiThread { draw(ad, bidInfo.targetingKeywords) }
         }
     }
 
     /** The assets, laid out. Deliberately plain: a publisher replaces this with their own design. */
-    private fun draw(ad: PrebidNativeAd) {
+    private fun draw(ad: PrebidNativeAd, targeting: Map<String, String>?) {
         report("native rendered")
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -237,7 +243,10 @@ class AdActivity : AppCompatActivity() {
         // ad shows, counts nothing and does nothing.
         ad.registerView(card, listOf<android.view.View>(card), object : PrebidNativeAdEventListener {
             override fun onAdClicked() = report("native clicked")
-            override fun onAdImpression() = report("native impression fired")
+            override fun onAdImpression() {
+                report("native impression fired")
+                runOnUiThread { FillReporter.prebidRendered(settings.configIdNative, targeting) }
+            }
             override fun onAdExpired() = report("native expired")
         })
         Thread {
@@ -258,13 +267,14 @@ class AdActivity : AppCompatActivity() {
      */
     private fun loadFullScreen(video: Boolean) {
         val formats = EnumSet.of(if (video) AdUnitFormat.VIDEO else AdUnitFormat.BANNER)
-        val unit = InterstitialAdUnit(this, format.configId(settings), formats)
+        val slot = format.configId(settings)
+        val unit = InterstitialAdUnit(this, slot, formats, FillReporter.interstitial(slot))
         unit.setInterstitialAdUnitListener(object : InterstitialAdUnitListener {
             override fun onAdLoaded(u: InterstitialAdUnit?) {
                 report("Loaded. Presenting over the app.")
                 unit.show()
             }
-            override fun onAdDisplayed(u: InterstitialAdUnit?) = Unit
+            override fun onAdDisplayed(u: InterstitialAdUnit?) = FillReporter.displayed(slot)
             override fun onAdFailed(u: InterstitialAdUnit?, e: AdException?) = report("Prebid: ${e?.message ?: "no ad returned"}")
             override fun onAdClicked(u: InterstitialAdUnit?) = report("Clicked through.")
             override fun onAdClosed(u: InterstitialAdUnit?) = report("Closed.")
@@ -280,13 +290,14 @@ class AdActivity : AppCompatActivity() {
      * this asks for both.
      */
     private fun loadRewarded() {
-        val unit = RewardedAdUnit(this, format.configId(settings))
+        val slot = format.configId(settings)
+        val unit = RewardedAdUnit(this, slot, FillReporter.rewarded(slot))
         unit.setRewardedAdUnitListener(object : RewardedAdUnitListener {
             override fun onAdLoaded(u: RewardedAdUnit?) {
                 report("Loaded. Presenting over the app.")
                 unit.show()
             }
-            override fun onAdDisplayed(u: RewardedAdUnit?) = Unit
+            override fun onAdDisplayed(u: RewardedAdUnit?) = FillReporter.displayed(slot)
             override fun onAdFailed(u: RewardedAdUnit?, e: AdException?) = report("Prebid: ${e?.message ?: "no ad returned"}")
             override fun onAdClicked(u: RewardedAdUnit?) = report("Clicked through.")
             override fun onAdClosed(u: RewardedAdUnit?) = report("Closed.")

@@ -36,7 +36,13 @@
     <string name="config_id_playable">n2494-5</string>
     <string name="config_id_rewarded">n2494-4</string>
 
-    <!-- 3. GOOGLE — only for the two screens that render through it. The screens that say
+    <!-- 3. THE REPORT — who filled each slot: Google, a partner, one of your own campaigns, nobody.
+            The auction server cannot see what Google shows inside the app, so the app says it.
+            In Epom, open the header-bidding tag, Code tab, "In an app", and copy the address here:
+            https://ads.example.com/eas/r/AbC123.json. Empty means the app reports nothing. -->
+    <string name="fill_reporter_address" />
+
+    <!-- 4. GOOGLE — only for the two screens that render through it. The screens that say
             "Prebid renders" ignore all three of these, which is why they fill on a fresh setup.
 
             The application id is read by the Mobile Ads SDK while the app starts, before any of

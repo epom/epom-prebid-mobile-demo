@@ -19,6 +19,12 @@ enum Settings {
         set { store.set(newValue, forKey: "account_id") }
     }
 
+    /// Where the fills are reported. Empty leaves reporting off.
+    static var reporterAddress: String {
+        get { value("reporter_address", Config.fillReporterAddress) }
+        set { store.set(newValue, forKey: "reporter_address") }
+    }
+
     static var configIdMREC: String {
         get { value("config_mrec", Config.configIdMREC) }
         set { store.set(newValue, forKey: "config_mrec") }
@@ -74,7 +80,7 @@ enum Settings {
     }
 
     static func reset() {
-        ["server_url", "account_id", "config_mrec", "config_banner", "config_video", "config_native",
+        ["server_url", "account_id", "reporter_address", "config_mrec", "config_banner", "config_video", "config_native",
          "config_interstitial", "config_interstitial_image", "config_playable", "config_rewarded",
          "ad_unit", "ad_unit_banner"]
             .forEach(store.removeObject(forKey:))

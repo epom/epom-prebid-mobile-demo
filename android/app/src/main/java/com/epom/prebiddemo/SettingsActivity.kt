@@ -28,6 +28,7 @@ class SettingsActivity : AppCompatActivity() {
 
         field(form, "server_url", "Prebid Server URL", settings.serverUrl)
         field(form, "account_id", "Prebid account id", settings.accountId)
+        field(form, "reporter_address", "Fill reporter address (empty = off)", settings.reporterAddress)
         field(form, "config_mrec", "Config id — 300x250", settings.configIdMrec)
         field(form, "config_banner", "Config id — 320x50", settings.configIdBanner)
         field(form, "config_video", "Config id — video", settings.configIdVideo)
@@ -89,6 +90,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun save() {
         settings.serverUrl = fields["server_url"]!!.text.toString()
         settings.accountId = fields["account_id"]!!.text.toString()
+        settings.reporterAddress = fields["reporter_address"]!!.text.toString()
         settings.configIdMrec = fields["config_mrec"]!!.text.toString()
         settings.configIdBanner = fields["config_banner"]!!.text.toString()
         settings.configIdVideo = fields["config_video"]!!.text.toString()

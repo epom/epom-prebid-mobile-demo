@@ -11,7 +11,8 @@ import Foundation
 ///   1. `prebidServerURL` + `prebidAccountId` — where the auction runs. The defaults point at the
 ///      Prebid Server Epom runs and its test network; a publisher on their own server replaces both.
 ///   2. `configId*` — one per slot, and the piece most often misunderstood. See below.
-///   3. `gamAdUnit*` — only for the two screens that render through Google. The screens that say
+///   3. `fillReporterAddress` — where the app says who filled each slot. Empty means it says nothing.
+///   4. `gamAdUnit*` — only for the two screens that render through Google. The screens that say
 ///      "Prebid renders" ignore these entirely, which is why they fill on a fresh setup.
 enum Config {
 
@@ -44,7 +45,15 @@ enum Config {
     static let configIdPlayable = "n2494-5"
     static let configIdRewarded = "n2494-4"
 
-    // MARK: - 3. Google, for the two screens that use it
+    // MARK: - 3. The report
+
+    /// Who filled each slot: Google, a partner, one of your own campaigns, nobody. The auction server
+    /// cannot see what Google shows inside the app, so the app says it. In Epom, open the
+    /// header-bidding tag, Code tab, "In an app", and copy the address here:
+    /// https://ads.example.com/eas/r/AbC123.json
+    static let fillReporterAddress = ""
+
+    // MARK: - 4. Google, for the two screens that use it
 
     /// The ad units the Google-rendered screens load. A Prebid bid reaches them through the line
     /// items you set up in Google Ad Manager against the hb_ targeting keys; without those line

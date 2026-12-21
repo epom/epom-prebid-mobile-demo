@@ -12,6 +12,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
 
         MobileAds.shared.start(completionHandler: nil)
+        FillReporter.start(Settings.reporterAddress)
 
         // Prebid talks to a Prebid Server, never to Epom directly. Epom is reached as a bidder,
         // server side, by the epom_as adapter — which is why nothing here names Epom except the
