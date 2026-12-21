@@ -31,6 +31,10 @@ final class SettingsViewController: UIViewController {
         add(to: stack, key: "account_id", label: "Prebid account id",
             hint: "Issued by whoever runs that server.",
             value: Settings.accountId)
+        add(to: stack, key: "reporter_address", label: "Fill reporter address",
+            hint: "Where the app says who filled each slot. From the header-bidding tag, Code tab, "
+                + "\"In an app\". Empty means it says nothing.",
+            value: Settings.reporterAddress)
 
         section(stack, "Slots")
         note(stack, "One id per screen. Each is a Prebid Server stored-request id — NOT an Epom "
@@ -251,6 +255,7 @@ final class SettingsViewController: UIViewController {
             switch key {
             case "server_url": Settings.serverURL = text
             case "account_id": Settings.accountId = text
+            case "reporter_address": Settings.reporterAddress = text
             case "config_mrec": Settings.configIdMREC = text
             case "config_banner": Settings.configIdBanner = text
             case "config_video": Settings.configIdVideo = text

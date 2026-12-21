@@ -15,6 +15,7 @@ final class AdViewController: UIViewController {
     private var fullScreenHost: FullScreenHost?
     private var nativeRequest: NativeRequest?
     private var nativeAd: PrebidMobile.NativeAd?
+    private var nativeTargeting: [String: String]?
     private var lines: [String] = []
 
     init(format: Format) {
@@ -29,6 +30,7 @@ final class AdViewController: UIViewController {
         title = format.title
         view.backgroundColor = .systemBackground
         layout()
+        FillReporter.onReport = { [weak self] slot, source in self?.report("Fill reported: \(source) (\(slot))") }
 
         // On a fresh clone every slot id is still the placeholder the repository ships. Asking the
         // auction with it produces an opaque SDK error; naming the missing setting does not.
@@ -67,7 +69,9 @@ final class AdViewController: UIViewController {
         let request = AdManagerRequest()
         report(opening)
         unit.fetchDemand(adObject: request) { [weak self] result in
-            self?.report("Prebid Server answered: \(result.name()). Bid keys passed to Google.")
+            guard let self else { return }
+            self.report("Prebid Server answered: \(result.name()). Bid keys passed to Google.")
+            FillReporter.watch(banner, slotId: self.format.configId, request: request)
             banner.load(request)
         }
     }
@@ -78,9 +82,8 @@ final class AdViewController: UIViewController {
         renderer = host
 
         let banner = PrebidMobile.BannerView(
-            frame: CGRect(origin: .zero, size: format.size),
             configID: format.configId,
-            adSize: format.size
+            eventHandler: FillReporter.banner(format.configId, sizes: [format.size])
         )
         // Prebid clamps this to 30-120 s and pauses it off screen, in the background, or while the
         // creative is expanded. This is the APP's setting: the refresh interval on an Epom
@@ -99,9 +102,8 @@ final class AdViewController: UIViewController {
         renderer = host
 
         let banner = PrebidMobile.BannerView(
-            frame: CGRect(origin: .zero, size: format.size),
             configID: format.configId,
-            adSize: format.size
+            eventHandler: FillReporter.banner(format.configId, sizes: [format.size])
         )
         banner.adFormat = .video
         banner.videoParameters.mimes = ["video/mp4"]
@@ -146,6 +148,7 @@ final class AdViewController: UIViewController {
                 self.report("The response carried no native assets — the bid has to return a title, an image and a link.")
                 return
             }
+            self.nativeTargeting = bidInfo.targetingKeywords
             self.draw(ad)
         }
     }
@@ -189,11 +192,14 @@ final class AdViewController: UIViewController {
         card.addArrangedSubview(cta)
 
         // Prebid fires the impression and click trackers off this view, so the ad has to own it.
+        ad.delegate = self
         _ = ad.registerView(view: card, clickableViews: [cta])
         nativeAd = ad
         place(card)
         report("Assets received. The card above is drawn by the app, not by the ad server.")
     }
+
+    fileprivate func fullScreenDisplayed() { FillReporter.displayed(format.configId) }
 
     /// A full-screen slot is not placed in the view tree — it is loaded, then presented over the app.
     /// `video` picks which creative type this screen asks for: a playable and an image are both
@@ -202,7 +208,8 @@ final class AdViewController: UIViewController {
         let host = FullScreenHost(owner: self)
         fullScreenHost = host
 
-        let unit = InterstitialRenderingAdUnit(configID: format.configId)
+        let unit = InterstitialRenderingAdUnit(
+            configID: format.configId, eventHandler: FillReporter.interstitial(format.configId))
         // Each full-screen screen asks for the one creative type it is named after. Asking for both
         // would let the ad server decide which screen you are really looking at.
         unit.adFormats = video ? [.video] : [.banner]
@@ -219,7 +226,8 @@ final class AdViewController: UIViewController {
         let host = FullScreenHost(owner: self)
         fullScreenHost = host
 
-        let unit = RewardedAdUnit(configID: format.configId)
+        let unit = RewardedAdUnit(
+            configID: format.configId, eventHandler: FillReporter.rewarded(format.configId))
         // A playable is HTML, so that screen asks for HTML alone. Asking for both would let a
         // placement that also holds a video answer with the video instead, which is not the thing
         // the screen is named after. The video screen asks for both because a rewarded video slot
@@ -344,6 +352,13 @@ extension AdViewController: GoogleMobileAds.BannerViewDelegate {
     }
 }
 
+extension AdViewController: NativeAdEventDelegate {
+
+    func adDidLogImpression(ad: PrebidMobile.NativeAd) {
+        FillReporter.prebidRendered(format.configId, targeting: nativeTargeting)
+    }
+}
+
 /// Prebid's own renderer delegate lives on a separate object: both SDKs export a
 /// `BannerViewDelegate`, and one class cannot usefully conform to both.
 private final class SelfRenderedHost: NSObject, PrebidMobile.BannerViewDelegate {
@@ -384,6 +399,10 @@ private final class FullScreenHost: NSObject, InterstitialAdUnitDelegate, Reward
         owner?.report("Prebid: \(error?.localizedDescription ?? "no ad returned")")
     }
 
+    func interstitialWillPresentAd(_ interstitial: InterstitialRenderingAdUnit) {
+        owner?.fullScreenDisplayed()
+    }
+
     func interstitialDidDismissAd(_ interstitial: InterstitialRenderingAdUnit) {
         owner?.report("Closed.")
     }
@@ -413,6 +432,10 @@ private final class FullScreenHost: NSObject, InterstitialAdUnitDelegate, Reward
             .compactMap { $0 }
             .joined(separator: " x ")
         owner?.grantReward(describedByBid: described.isEmpty ? nil : described)
+    }
+
+    func rewardedAdWillPresentAd(_ rewardedAd: RewardedAdUnit) {
+        owner?.fullScreenDisplayed()
     }
 
     func rewardedAdDidDismissAd(_ rewardedAd: RewardedAdUnit) {

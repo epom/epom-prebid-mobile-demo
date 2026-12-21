@@ -98,6 +98,7 @@ while the app starts, before any of this app's code runs, so it can only be set 
 |---|---|
 | **Prebid Server URL + account id** | Where the auction runs. The defaults are `https://pbs.eashb.com/openrtb2/auction` and the `n2494` test network. Include the full path. On an Android emulator the host machine is `10.0.2.2`, not `localhost`. |
 | **The `configId`s** — one per slot | **Not** an Epom placement key. See below — this is the part everyone gets wrong. |
+| **The fill reporter address** | Optional. Where the app says who filled each slot — see [Reporting who filled the slot](#reporting-who-filled-the-slot). Empty means it says nothing. |
 | **Google application id + two ad unit ids** | Only for the two Google-rendered screens. |
 
 ### The part everyone gets wrong: `configId` is a server-side id
@@ -202,6 +203,93 @@ the app is working and the Google line items are what is missing.
 The two 320x50 screens ask for the same slot. That is the point of the pair: one bid, rendered two
 ways, so the difference between the paths is the only thing that varies.
 
+## Reporting who filled the slot
+
+Neither server knows how a slot ended. The Prebid Server hands over a bid and never hears what became
+of it, and Google answers inside the app. So the app is the only place that can tell Epom whether the
+slot went to Google, to a partner, to one of your own campaigns or to nobody — and that is what
+Epom's **Header Bidding report** is made of.
+
+`FillReporter` does it. It is one file per platform, with no dependency beyond the two SDKs you
+already have:
+
+| iOS | Android |
+|---|---|
+| [`FillReporter.swift`](ios/EpomPrebidDemo/FillReporter.swift) | [`FillReporter.kt`](android/app/src/main/java/com/epom/prebiddemo/FillReporter.kt) |
+
+Copy it into your app and change the package name. It needs Epom Ad Server release 160 or later. Then:
+
+**1. Start it once, at launch**, with the address from Epom: open the header-bidding tag, **Code**
+tab, *In an app*.
+
+```swift
+FillReporter.start("https://ads.example.com/eas/r/AbC123.json")
+```
+```kotlin
+FillReporter.start(this, "https://ads.example.com/eas/r/AbC123.json")
+```
+
+**2. Rendering API: wrap the event handler.** Pass the Google handler you already use, or just the
+sizes when Google is not involved.
+
+```swift
+BannerView(configID: id, eventHandler: FillReporter.banner(id, handler: GAMBannerEventHandler(adUnitID: unit, validGADAdSizes: sizes)))
+BannerView(configID: id, eventHandler: FillReporter.banner(id, sizes: [CGSize(width: 300, height: 250)]))
+InterstitialRenderingAdUnit(configID: id, eventHandler: FillReporter.interstitial(id))
+RewardedAdUnit(configID: id, eventHandler: FillReporter.rewarded(id))
+```
+```kotlin
+BannerView(this, id, FillReporter.banner(id, GamBannerEventHandler(this, unit, AdSize(300, 250))))
+BannerView(this, id, FillReporter.banner(id, AdSize(300, 250)))
+InterstitialAdUnit(this, id, formats, FillReporter.interstitial(id))
+RewardedAdUnit(this, id, FillReporter.rewarded(id))
+```
+
+A full-screen ad needs one more line: call `FillReporter.displayed(id)` when it opens. That is
+`interstitialWillPresentAd` / `rewardedAdWillPresentAd` on iOS and `onAdDisplayed` on Android. A
+banner on Android needs a `BannerViewListener`, even an empty one: without it the SDK does not say
+that the ad was shown.
+
+**3. Original API: watch the Google banner**, right before every load.
+
+```swift
+FillReporter.watch(banner, slotId: id, request: request)
+banner.load(request)
+```
+```kotlin
+FillReporter.watch(adView, id, request)
+adView.loadAd(request)
+```
+
+**4. An ad your app draws itself**, such as native, is reported by hand once it is on screen:
+`FillReporter.prebidRendered(id, targeting)`.
+
+`id` is the slot id Epom gave you (`n2494-6`). It is the `configId` too, unless your own Prebid Server
+stores the slot under another name.
+
+What each answer is reported as:
+
+| On screen | Reported as | Price |
+|---|---|---|
+| One of your own Epom campaigns, as a Prebid bid or as the creative of a Google line item | `SELF` | the bid |
+| A partner's bid | the partner's Prebid name | the bid |
+| A Google Ad Manager line item | `ADSERVER` | — |
+| Google's own demand (AdX, AdSense) | `ADSERVER_BACKFILL` | what Google tells the app, when the ad unit shares it |
+| Nothing: Google had no ad and Prebid had no bid | `UNFILLED` | — |
+
+Three things to know before you compare numbers:
+
+- **A Google banner is reported about 10 seconds after it appears.** That is how long it may still turn
+  out to be Epom's own ad inside a line item, or tell its price. If the app goes to the background
+  sooner, it is reported right then.
+- **A full-screen ad Google wins is always `ADSERVER`.** The event handlers do not pass on which part
+  of Google it came from.
+- **Without Google in the app nothing is reported as unfilled.** With no bid there is nothing on
+  screen, and no second ad server that said no.
+
+Every ad screen here logs `Fill reported: …` as it happens, so you can check the whole path on a
+device. In your own app, set `FillReporter.onReport`.
+
 ## How the project is laid out
 
 Each platform is one thin app over its SDK. The files worth reading:
@@ -211,6 +299,7 @@ Each platform is one thin app over its SDK. The files worth reading:
 | `Format.swift` | `Format.kt` | The nine screens: title, what each asks for, which `configId` carries it |
 | `AdViewController.swift` | `AdActivity.kt` | One short method per format — this is the integration |
 | `Config.swift` | `res/values/strings.xml` | The one file you edit |
+| `FillReporter.swift` | `FillReporter.kt` | Tells Epom who filled each slot. Copy it whole |
 | `Settings.swift` | `Settings.kt` | On-device overrides, so you needn't rebuild to repoint the app |
 
 The iOS project file is generated from `project.yml` by
